@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Carrot Guard: Supervisors Keep Out</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ height:100%; }
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:linear-gradient(#8fd3ff,#c9ecff 55%,#eaf7d8);
+    display:flex; align-items:center; justify-content:center; overflow:hidden; user-select:none;
+  }
+  #wrap{ position:relative; width:100vw; height:100vh; max-width:900px; max-height:1400px; overflow:hidden; }
+  /* 顶部 HUD */
+  #hud{ position:absolute; top:0; left:0; right:0; z-index:20; padding:10px 14px;
+        display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+        background:linear-gradient(rgba(0,0,0,.28),rgba(0,0,0,0)); }
+  .stat{ background:rgba(255,255,255,.85); border-radius:14px; padding:6px 12px; font-weight:800;
+         color:#333; box-shadow:0 3px 8px rgba(0,0,0,.15); font-size:14px; display:flex; align-items:center; gap:5px; }
+  .stat b{ color:#e8591b; font-size:16px; }
+  #hearts{ letter-spacing:2px; font-size:16px; }
+  #btnArea{ margin-left:auto; display:flex; gap:8px; }
+  button{ font-family:inherit; font-weight:800; border:none; border-radius:12px; padding:8px 14px;
+          cursor:pointer; box-shadow:0 3px 0 rgba(0,0,0,.18); font-size:14px; }
+  .btn-start{ background:#ffd23f; color:#5a3b00; }
+  .btn-mode{ background:#fff; color:#444; }
+  button:active{ transform:translateY(2px); box-shadow:0 1px 0 rgba(0,0,0,.18); }
+  /* 萝卜 */
+  #radish{ position:absolute; top:96px; left:50%; transform:translateX(-50%); z-index:5;
+           font-size:54px; text-align:center; transition:filter .2s; }
+  #radish.small{ font-size:40px; }
+  #radishLabel{ font-size:12px; font-weight:800; color:#2f7d22; background:rgba(255,255,255,.8);
+                border-radius:10px; padding:2px 8px; margin-top:-6px; }
+  /* 田地格子 */
+  #field{ position:absolute; top:150px; left:50%; transform:translateX(-50%); z-index:8; }
+  .hole{ position:absolute; border-radius:50% 50% 45% 45%/ 30% 30% 60% 60%;
+         background:radial-gradient(ellipse at 50% 35%,#5a3a1e,#3d2712);
+         box-shadow:inset 0 6px 10px rgba(0,0,0,.5), 0 3px 4px rgba(0,0,0,.2); overflow:hidden; }
+  /* 与洞口同位置、同尺寸，但不裁剪：导师的头和气泡放在这里，完整露出不被切 */
+  .mentorLayer{ position:absolute; overflow:visible; z-index:9; pointer-events:none; }
+  .mentor{ position:absolute; left:50%; bottom:-30%; transform:translateX(-50%);
+           font-size:0; transition:bottom .16s cubic-bezier(.28,1.6,.5,1); text-align:center; line-height:1;
+           pointer-events:auto; cursor:pointer; }
+  .mentor.up{ bottom:40%; }
+  .mentor .face{ display:block; font-size:40px; filter:drop-shadow(0 3px 3px rgba(0,0,0,.3)); }
+  .mentor .mood{ position:absolute; top:2px; right:-6px; font-size:16px; line-height:1;
+                filter:drop-shadow(0 1px 1px rgba(0,0,0,.3)); pointer-events:none; }
+  .mentor .mood.pop{ animation:moodPop .3s cubic-bezier(.28,1.6,.5,1); }
+  @keyframes moodPop{ 0%{transform:scale(0) rotate(-30deg)} 60%{transform:scale(1.3) rotate(10deg)} 100%{transform:scale(1)} }
+  .mentor .face.punched{ animation:punchFace .3s ease; }
+  @keyframes punchFace{ 0%{transform:scale(1)}
+     40%{transform:scale(1.35) rotate(-12deg)}
+     100%{transform:scale(1)} }
+  .mentor.hit{ animation:hitShake .28s ease; }
+  @keyframes hitShake{ 0%{transform:translateX(-50%) rotate(0)}
+     30%{transform:translateX(-50%) rotate(-18deg) scale(1.12)}
+     60%{transform:translateX(-50%) rotate(14deg) scale(.95)}
+     100%{transform:translateX(-50%) rotate(0)} }
+  .stars{ position:absolute; top:-6px; left:50%; transform:translateX(-50%); font-size:13px; opacity:0;
+          transition:opacity .15s; white-space:nowrap; }
+  .mentor.hit .stars{ opacity:1; }
+  /* 语录气泡 */
+  .bubble{ position:absolute; left:50%; top:-52px; transform:translateX(-50%) scale(.4);
+           background:#fff; color:#333; font-size:12px; font-weight:700; line-height:1.3;
+           padding:5px 8px; border-radius:10px; max-width:150px; min-width:60px; text-align:center;
+           white-space:normal; overflow-wrap:break-word;
+           box-shadow:0 4px 10px rgba(0,0,0,.25); opacity:0; pointer-events:none;
+           transition:opacity .18s, transform .18s cubic-bezier(.2,1.5,.5,1); z-index:12; }
+  .bubble.show{ opacity:1; transform:translateX(-50%) scale(1); }
+  .bubble:after{ content:""; position:absolute; bottom:-6px; left:50%; transform:translateX(-50%);
+                 border:6px solid transparent; border-top-color:var(--bc,#fff); border-bottom:none; }
+  .bubble{ background:var(--bc,#fff); color:var(--bf,#333); }
+  .bubble:nth-of-type(1){ }
+  /* 飘字 */
+  .float{ position:absolute; z-index:30; font-weight:900; font-size:22px; pointer-events:none;
+          animation:fly 0.8s ease-out forwards; text-shadow:0 2px 3px rgba(0,0,0,.25); }
+  @keyframes fly{ 0%{opacity:1; transform:translateY(0) scale(.8)}
+      30%{transform:translateY(-14px) scale(1.2)} 100%{opacity:0; transform:translateY(-46px) scale(1)} }
+  /* 锤子跟随 */
+  #hammer{ position:fixed; z-index:40; font-size:52px; pointer-events:none; left:-100px; top:-100px;
+           transform-origin:20% 80%; transition:transform .05s; }
+  #hammer.swing{ animation:swing .18s ease; }
+  @keyframes swing{ 0%{transform:rotate(-10deg)} 40%{transform:rotate(-55deg) scale(1.1)} 100%{transform:rotate(-10deg)} }
+  /* 开始/结束面板 */
+  #panel{ position:absolute; inset:0; z-index:60; display:flex; flex-direction:column;
+          align-items:center; justify-content:center; gap:14px; text-align:center; padding:24px;
+          background:rgba(0,0,0,.45); backdrop-filter:blur(3px); }
+  #panel.hidden{ display:none; }
+  .card{ background:#fff; border-radius:20px; padding:24px 22px; max-width:360px; box-shadow:0 12px 30px rgba(0,0,0,.3); }
+  .card h1{ font-size:22px; color:#e8591b; margin-bottom:8px; }
+  .card p{ font-size:14px; color:#555; line-height:1.6; margin-bottom:6px; }
+  .card .big{ font-size:15px; color:#2f7d22; font-weight:800; }
+  .card button{ margin-top:10px; font-size:17px; padding:11px 26px; background:#ffd23f; color:#5a3b00; }
+  .tip{ font-size:12px; color:#999; margin-top:8px; }
+  #combo{ position:absolute; z-index:25; font-weight:900; font-size:16px; color:#e8591b;
+           pointer-events:none; opacity:0; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">
+    <div class="stat">🍅 Bopped <b id="score">0</b></div>
+    <div class="stat">🏆 Best <b id="best">0</b></div>
+    <div class="stat" id="timeStat">⏱ <b id="time">60</b>s</div>
+    <div class="stat">Streak <b id="comboN">0</b></div>
+    <div class="stat">Carrots <span id="hearts">🥕🥕🥕</span></div>
+    <div id="btnArea">
+      <button class="btn-mode" id="modeBtn">Mode: Timed</button>
+      <button class="btn-start" id="startBtn">Start</button>
+    </div>
+  </div>
+
+  <div id="radish">🥕<div id="radishLabel">My Carrots</div></div>
+  <div id="field"></div>
+  <div id="combo"></div>
+  <div id="floatLayer"></div>
+
+  <div id="hammer">🔨</div>
+
+  <div id="panel">
+    <div class="card">
+      <h1>🥕 Carrot Guard: Supervisors Keep Out</h1>
+      <p>Supervisors keep popping out of their holes to steal your carrots \uD83D\uDC40</p>
+      <p>Grab your <b>\uD83D\uDD28 bop stick</b> and send them back down!</p>
+      <p class="big">Chain bops for a higher streak and score</p>
+      <button id="panelStart">Let\u2019s go!</button>
+      <div class="tip">Tip: just click a supervisor to bop them</div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================= 音效（纯代码合成，无外部文件） ================= */
+const AC = window.AudioContext || window.webkitAudioContext;
+let actx = null;
+function initAudio(){ if(!actx && AC) actx = new AC(); if(actx && actx.state==='suspended') actx.resume(); }
+function tone(freq, dur, type='square', vol=0.2, slideTo=null){
+  if(!actx) return;
+  const o=actx.createOscillator(), g=actx.createGain();
+  o.type=type; o.frequency.setValueAtTime(freq, actx.currentTime);
+  if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, actx.currentTime+dur);
+  g.gain.setValueAtTime(vol, actx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime+dur);
+  o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime+dur);
+}
+function noiseBurst(dur=0.12, vol=0.25){
+  if(!actx) return;
+  const n=actx.createBufferSource(), buf=actx.createBuffer(1,actx.sampleRate*dur,actx.sampleRate);
+  const d=buf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  n.buffer=buf; const g=actx.createGain(); g.gain.setValueAtTime(vol,actx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+dur);
+  n.connect(g); g.connect(actx.destination); n.start();
+}
+const sfx = {
+  hit(){ tone(320,0.10,'square',0.22,120); noiseBurst(0.08,0.18); },       // 赶跑：闷响
+  combo(n){ const f=440+Math.min(n,10)*45; tone(f,0.12,'triangle',0.2,f*1.4); }, // 连击升调
+  steal(){ tone(180,0.35,'sawtooth',0.25,90); },                            // 被偷：下降怪音
+  miss(){ tone(300,0.15,'sine',0.15,420); },                                // 空挥
+  level(){ [440,554,659,880].forEach((f,i)=>setTimeout(()=>tone(f,0.15,'triangle',0.2),i*110)); },
+  ghost(){ tone(500,0.25,'sine',0.18,760); },                               // 鬼叫（好感度/搞笑）
+  over(){ [400,340,280,200].forEach((f,i)=>setTimeout(()=>tone(f,0.25,'sawtooth',0.22),i*160)); },
+};
+
+/* ================= 语录气泡随机配色（弹幕感） ================= */
+const BUBBLE_THEMES = [
+  {bg:'#fff',   fg:'#333'},
+  {bg:'#fff1b8',fg:'#7a5900'},
+  {bg:'#d6f5d6',fg:'#256b25'},
+  {bg:'#d0ecff',fg:'#12457a'},
+  {bg:'#ffd9e1',fg:'#8a1c3a'},
+  {bg:'#e8d9ff',fg:'#4b2a86'},
+  {bg:'#ffe0c2',fg:'#8a3d00'},
+  {bg:'#d8f6f0',fg:'#0f5b50'},
+];
+
+/* ================= 导师语录库（大量，随机不重样） ================= */
+const LINES = [
+  "Can you present at lab meeting next week?",
+  "This work is almost there, just one more experiment",
+  "Read the related work again, please",
+  "Science takes time, don't rush it",
+  "Implement this baseline yourself",
+  "Where exactly is your novelty?",
+  "Your data isn't convincing enough, add an ablation",
+  "The literature review needs structure, not a list",
+  "This figure is ugly. Redraw it.",
+  "Don't write the paper yet, build the outline first",
+  "Think about what the reviewers will ask",
+  "Our hypothesis needs more validation",
+  "Good direction, but prove it's feasible first",
+  "Are you sure this conclusion holds?",
+  "Reproduce their results before we move on",
+  "Set up a control group or we can't compare",
+  "Nice idea, but it's not a full paper yet",
+  "One more dataset would help a lot",
+  "Derive the theory yourself and show me",
+  "Don't just tune parameters, explain why",
+  "The motivation still doesn't sell",
+  "Submit a short paper first, get some practice",
+  "The boss wants the direction adjusted",
+  "Can this module be any simpler?",
+  "Give me a timeline, and stick to it",
+  "This result surprised me. Check for bugs.",
+  "Test on a small set before the full run",
+  "The citations are a mess again. Fix them.",
+  "I don't follow this logic. Explain it better.",
+  "Has this been done before? Check carefully.",
+  "Don't fear negative results, they're publishable",
+  "State your contribution more clearly",
+  "Visualize it. Numbers alone don't convince",
+  "Your assumption is too strong. Can you relax it?",
+  "Skip the intro until the results are stable",
+  "Interesting. Now go deeper.",
+  "Sync your progress with the postdoc",
+  "Freeze the model before you evaluate",
+  "This loss curve doesn't look right",
+  "Run more seeds and average them",
+  "Where's the evidence for that claim?",
+  "Pipeline first, optimization later",
+  "I think you missed a key reference",
+  "Tell a story, don't keep a diary",
+  "Does this actually solve the problem?",
+  "Do you know your graduation requirements?",
+];
+const FACES = ["\uD83D\uDC68\u200D\uD83C\uDFEB","\uD83D\uDC69\u200D\uD83C\uDFEB","\uD83E\uDDD1\u200D\uD83C\uDFEB","\uD83D\uDC74","\uD83E\uDDD3","\uD83E\uDD13","\uD83E\uDD10","\uD83D\uDE20","\uD83D\uDE24","\uD83E\uDD9A","\uD83D\uDC7A","\uD83E\uDDD8"];
+const NAMES = ["Prof. A","Prof. B","Dr. C","Prof. D","Dr. E","Advisor F","Prof. G","Dr. H","Prof. I","Dr. J"];
+// 冒头时的情绪表情（得意/挑衅/狡诈等），随机叠在头像上
+const MOODS = ["\uD83D\uDE0F","\uD83D\uDE08","\uD83D\uDE24","\uD83D\uDE44","\uD83D\uDE12","\uD83E\uDD28","\uD83D\uDE3C","\uD83D\uDE20","\uD83E\uDD73","\uD83D\uDE2F"];
+// 被赶跑瞬间的表情
+const HIT_FACES = ["\uD83D\uDE35","\uD83E\uDD75","\uD83E\uDD74","\uD83D\uDE2B","\uD83D\uDE23","\uD83D\uDE26","\uD83E\uDD15","\uD83D\uDE1F","\uD83D\uDE2D","\uD83D\uDE2B","\uD83E\uDD2F","\uD83D\uDE26"];
+// 被赶跑时甩出的哀嚎台词
+const HIT_LINES = ["Ouch!","Stop that!","I wasn't finished!","I already approved that!","Wait, wait!","The students are rebelling!","My data!","There goes your funding!","No graduation for you","Careful!","Let's talk this out!","My hairline!"];
+
+/* ================= 游戏主体 ================= */
+const wrap=document.getElementById('field');
+const radish=document.getElementById('radish');
+const heartsEl=document.getElementById('hearts');
+const scoreEl=document.getElementById('score');
+const bestEl=document.getElementById('best');
+let bestScore=Number(localStorage.getItem('carrotGuard_best_en')||0);
+const timeEl=document.getElementById('time');
+const comboNEl=document.getElementById('comboN');
+const floatLayer=document.getElementById('floatLayer');
+const hammer=document.getElementById('hammer');
+const comboBig=document.getElementById('combo');
+
+let COLS=3, ROWS=3, HOLES=9;
+let holes=[], mentors=[];
+let running=false, timedMode=true, timeLeft=60, timerId=null;
+let score=0, combo=0, maxCombo=0, hearts=3, level=1, spawned=0;
+let upInterval=1100, upSpeed=0.9, lifeTime=2100, multiChance=0.15, radishPerSteal=1;
+let lastLines=[];
+
+function layout(){
+  const W=wrap.clientWidth, H=wrap.clientHeight;
+  const cw=W/COLS, ch=H/ROWS;
+  const d=Math.min(cw,ch)*0.82;
+  holes.forEach((h,i)=>{
+    const r=Math.floor(i/COLS), c=i%COLS;
+    h.style.width=d+'px'; h.style.height=(d*0.62)+'px';
+    h.style.left=(c*cw+(cw-d)/2)+'px';
+    h.style.top=(r*ch+(ch-d*0.62)/2)+'px';
+    const m=mentors[i];
+    const layer=h._layer;
+    layer.style.width=d+'px'; layer.style.height=(d*0.62)+'px';
+    layer.style.left=h.style.left; layer.style.top=h.style.top;
+    m.style.width=d+'px'; m.style.height=d+'px';
+    m.querySelector('.face').style.fontSize=(d*0.5)+'px';
+  });
+}
+function buildField(){
+  wrap.innerHTML=''; holes=[]; mentors=[];
+  const total=COLS*ROWS;
+  for(let i=0;i<total;i++){
+    const hole=document.createElement('div'); hole.className='hole';
+    const layer=document.createElement('div'); layer.className='mentorLayer';
+    const m=document.createElement('div'); m.className='mentor';
+    m.innerHTML=`<span class="stars">💫💥</span><span class="bubble"></span><span class="face">👨‍🏫</span><span class="mood"></span>`;
+    layer.appendChild(m); wrap.appendChild(hole); wrap.appendChild(layer);
+    hole._layer=layer;
+    holes.push(hole); mentors.push(m);
+    const idx=i;
+    // 赶导师：点击或触摸
+    const hit=(e)=>{ e.preventDefault(); initAudio(); hammerHit(e.clientX,e.clientY,idx); };
+    m.addEventListener('mousedown',hit);
+    m.addEventListener('touchstart',hit,{passive:false});
+  }
+  // 让 field 铺满中下部，上下均留出余量（顶部给 HUD/气泡，底部留白）
+  const W=Math.min(window.innerWidth,900);
+  const topOff=Math.max(150, window.innerHeight*0.18);
+  const bottomPad=Math.max(28, window.innerHeight*0.05);
+  wrap.style.top=topOff+'px';
+  wrap.style.width=(W*0.92)+'px';
+  wrap.style.height=Math.max(240, window.innerHeight-topOff-bottomPad)+'px';
+  // 萝卜贴在田地上方，不压住第一排洞口与气泡
+  radish.style.top=Math.max(72, topOff-58)+'px';
+  layout();
+}
+function randLine(){
+  let l; let guard=0;
+  do{ l=LINES[Math.floor(Math.random()*LINES.length)]; guard++; }while(lastLines.includes(l)&&guard<20);
+  lastLines.push(l); if(lastLines.length>5) lastLines.shift();
+  return l;
+}
+function popMentor(i){
+  const m=mentors[i]; if(!m||m.dataset.up==='1') return;
+  if(Math.random()>0.85){ // 偶尔一次出俩
+    const j=(i+1+Math.floor(Math.random()*(mentors.length-1)))%mentors.length;
+    if(mentors[j].dataset.up!=='1') showMentor(j);
+  }
+  showMentor(i);
+}
+function showMentor(i){
+  const m=mentors[i]; if(m.dataset.up==='1') return;
+  m.dataset.up='1'; m.dataset.busy='0';
+  m.querySelector('.face').textContent=FACES[Math.floor(Math.random()*FACES.length)];
+  const mood=m.querySelector('.mood');
+  mood.textContent=MOODS[Math.floor(Math.random()*MOODS.length)];
+  mood.classList.remove('pop'); void mood.offsetWidth; mood.classList.add('pop');
+  const bubble=m.querySelector('.bubble');
+  bubble.textContent=randLine();
+  const theme=BUBBLE_THEMES[Math.floor(Math.random()*BUBBLE_THEMES.length)];
+  bubble.style.setProperty('--bc',theme.bg);
+  bubble.style.setProperty('--bf',theme.fg);
+  bubble.classList.remove('show'); void bubble.offsetWidth; bubble.classList.add('show');
+  m.classList.remove('hit');
+  m.style.transition='bottom '+upSpeed+'s cubic-bezier(.28,1.5,.5,1)';
+  requestAnimationFrame(()=>m.classList.add('up'));
+  m.dataset.stealAt=(Date.now()+lifeTime*(0.7+Math.random()*0.6));
+  // 高等级扭动
+  if(level>=4){ m.querySelector('.face').style.animation=`hitShake 0.5s ${Math.random()>0.5?'reverse':''} infinite`; }
+}
+function hideMentor(i,force){
+  const m=mentors[i]; if(!m) return;
+  m.dataset.up='0'; m.dataset.busy='0';
+  m.querySelector('.bubble').classList.remove('show');
+  m.querySelector('.face').style.animation='';
+  m.classList.remove('up','hit');
+}
+function steal(i){
+  const m=mentors[i]; if(m.dataset.up!=='1') return;
+  hearts-=radishPerSteal; combo=0; sfx.steal();
+  floatText(wrap.offsetLeft+wrap.clientWidth/2, wrap.offsetTop-10, 'Carrot stolen!','#c0392b');
+  hideMentor(i); updateHUD();
+  if(hearts<=0) gameOver();
+}
+function hammerHit(x,y,idx){
+  if(!running) return;
+  const m=mentors[idx];
+  // 锤子动画
+  hammer.style.left=(x-14)+'px'; hammer.style.top=(y-20)+'px';
+  hammer.classList.remove('swing'); void hammer.offsetWidth; hammer.classList.add('swing');
+  if(m && m.dataset.up==='1'){ hitMentor(idx); }
+  else{ sfx.miss(); }
+}
+function hitMentor(i){
+  const m=mentors[i]; if(m.dataset.up!=='1') return;
+  m.classList.remove('hit'); void m.offsetWidth; m.classList.add('hit');
+  combo++; if(combo>maxCombo)maxCombo=combo;
+  score+=1+Math.floor(combo/3); spawned++;
+  sfx.hit(); if(combo>=2) sfx.combo(combo);
+  const face=m.querySelector('.face');
+  face.textContent=HIT_FACES[Math.floor(Math.random()*HIT_FACES.length)];
+  face.classList.remove('punched'); void face.offsetWidth; face.classList.add('punched');
+  const mood=m.querySelector('.mood'); mood.classList.remove('pop'); mood.textContent='';
+  const bubble=m.querySelector('.bubble');
+  bubble.textContent=HIT_LINES[Math.floor(Math.random()*HIT_LINES.length)];
+  const theme=BUBBLE_THEMES[Math.floor(Math.random()*BUBBLE_THEMES.length)];
+  bubble.style.setProperty('--bc',theme.bg);
+  bubble.style.setProperty('--bf',theme.fg);
+  bubble.classList.remove('show'); void bubble.offsetWidth; bubble.classList.add('show');
+  floatText(holes[i].offsetLeft+holes[i].clientWidth/2, holes[i].offsetTop-6, '+'+(1+Math.floor(combo/3)), '#e8591b');
+  if(combo>=3 && combo%3===0){
+    showComboBig(combo>=8?'\uD83D\uDCA5 Legendary x'+combo:'\uD83D\uDD25 Streak x'+combo);
+  }
+  setTimeout(()=>hideMentor(i),160);
+  updateHUD();
+  checkLevel();
+}
+function floatText(x,y,txt,color){
+  const el=document.createElement('div'); el.className='float'; el.textContent=txt;
+  el.style.left=x+'px'; el.style.top=y+'px'; el.style.color=color||'#333';
+  floatLayer.appendChild(el); setTimeout(()=>el.remove(),800);
+}
+function showComboBig(txt){
+  comboBig.textContent=txt;
+  comboBig.style.left='50%'; comboBig.style.top='46%'; comboBig.style.transform='translateX(-50%)';
+  comboBig.style.transition='none'; comboBig.style.opacity='1'; comboBig.style.fontSize='22px';
+  requestAnimationFrame(()=>{
+    comboBig.style.transition='all .6s ease-out';
+    comboBig.style.opacity='0'; comboBig.style.fontSize='40px'; comboBig.style.top='38%';
+  });
+}
+function checkLevel(){
+  // 每累计赶跑够数升级
+  const need=level*12;
+  if(spawned>=need){
+    level++; sfx.level();
+    showComboBig('\u26A1 Level '+level+'! They get nastier \uD83D\uDE08');
+    if(timedMode){ timeLeft+=6; }
+    // 难度递进
+    upInterval=Math.max(420, upInterval-120);
+    lifeTime=Math.max(1100, lifeTime-140);
+    upSpeed=Math.min(1.6, upSpeed+0.08);
+    multiChance=Math.min(0.5, multiChance+0.06);
+    radishPerSteal=level>=6?2:1;
+    if(level===3){ COLS=3; ROWS=4; rebuildFieldKeep(); }
+    if(level===5){ COLS=4; ROWS=4; rebuildFieldKeep(); }
+    radish.classList.toggle('small',level>=3);
+  }
+}
+function rebuildFieldKeep(){
+  const keepRunning=running; buildField(); if(keepRunning) running=true;
+}
+function updateHUD(){
+  scoreEl.textContent=score; if(bestEl) bestEl.textContent=bestScore; comboNEl.textContent=combo; timeEl.textContent=timeLeft;
+  if(score>bestScore){ bestScore=score; try{ localStorage.setItem('carrotGuard_best_en',bestScore); }catch(e){} if(bestEl) bestEl.textContent=bestScore; }
+  heartsEl.textContent='🥕'.repeat(Math.max(0,hearts)) || '💀';
+}
+/* 主循环：冒头 & 偷萝卜 */
+let lastSpawn=0;
+function loop(ts){
+  if(!running){ return; }
+  if(ts-lastSpawn>upInterval){
+    lastSpawn=ts;
+    const upCount=1+(Math.random()<multiChance?1:0)+(Math.random()<multiChance*0.4?1:0);
+    for(let k=0;k<upCount;k++){
+      const free=[]; for(let i=0;i<mentors.length;i++) if(mentors[i].dataset.up!=='1') free.push(i);
+      if(free.length) popMentor(free[Math.floor(Math.random()*free.length)]);
+    }
+  }
+  // 检测偷萝卜
+  const now=Date.now();
+  for(let i=0;i<mentors.length;i++){
+    const m=mentors[i];
+    if(m.dataset.up==='1' && now>=Number(m.dataset.stealAt)){ steal(i); }
+  }
+  requestAnimationFrame(loop);
+}
+function tick(){
+  if(!timedMode){ if(timerId){ clearInterval(timerId); timerId=null; } return; }
+  timeLeft--; updateHUD();
+  if(timeLeft<=0) gameOver();
+}
+function startGame(){
+  initAudio();
+  COLS=3; ROWS=3; HOLES=9;
+  upInterval=1100; upSpeed=0.9; lifeTime=2100; multiChance=0.15; radishPerSteal=1;
+  score=0; combo=0; maxCombo=0; hearts=3; level=1; spawned=0; timeLeft=60;
+  applyModeUI();
+  buildField(); updateHUD();
+  document.getElementById('panel').classList.add('hidden');
+  running=true; lastSpawn=performance.now(); requestAnimationFrame(loop);
+  if(timerId) clearInterval(timerId);
+  if(timedMode) timerId=setInterval(tick,1000);
+}
+function gameOver(){
+  running=false; if(timerId){ clearInterval(timerId); timerId=null; }
+  sfx.over();
+  const isNew=score>=bestScore && score>0;
+  if(score>bestScore){ bestScore=score; try{ localStorage.setItem('carrotGuard_best_en',bestScore); }catch(e){} }
+  document.getElementById('panel').classList.remove('hidden');
+  document.querySelector('.card').innerHTML=
+    `<h1>🥕 Wrap up!</h1>
+     <p>You bopped supervisors <b style="color:#e8591b">${score}</b> times</p>
+     ${isNew?'<p class="big" style="color:#d4380d">\uD83C\uDF89 New record!</p>':`<p>Only <b>${Math.max(0,bestScore-score)}</b> bops away from your best of <b>${bestScore}</b></p>`}
+     <p>Best streak <b>${maxCombo}</b> &middot; reached level <b>${level}</b></p>
+     <p class="big">${hearts>0?'Carrots saved, supervisors went home empty-handed \uD83C\uDF89':'All carrots gone, supervisors ate well tonight \uD83D\uDE02'}</p>
+     <button id="panelStart">Play again</button>`;
+  bindStart();
+}
+function applyModeUI(){
+  const ts=document.getElementById('timeStat');
+  if(ts) ts.style.display=timedMode?'':'none';
+  const mb=document.getElementById('modeBtn');
+  if(mb) mb.textContent='Mode: '+(timedMode?'Timed':'Endless');
+}
+function bindStart(){
+  const b=document.getElementById('panelStart'); if(b) b.onclick=startGame;
+  document.getElementById('startBtn').onclick=startGame;
+}
+document.getElementById('modeBtn').onclick=(e)=>{
+  timedMode=!timedMode;
+  applyModeUI();
+  if(running){
+    if(timedMode){ if(timerId)clearInterval(timerId); timerId=setInterval(tick,1000); }
+    else{ if(timerId){clearInterval(timerId);timerId=null;} }
+  }
+};
+// 锤子跟随：pointer 统一兼容鼠标/触屏/手写笔，始终跟手
+const moveHammer=(x,y)=>{ hammer.style.left=(x-14)+'px'; hammer.style.top=(y-20)+'px'; };
+document.addEventListener('pointermove',e=>{ moveHammer(e.clientX,e.clientY); },{passive:true});
+// 点按落下瞬间立刻定位（触屏没有 hover，靠这个让锤子第一时间跟上手指）
+document.addEventListener('pointerdown',e=>{ moveHammer(e.clientX,e.clientY); },{passive:true});
+// 触屏滑动时阻止页面滚动，保证锤子跟手不跑偏
+document.addEventListener('touchmove',e=>{ if(running) e.preventDefault(); },{passive:false});
+window.addEventListener('resize',()=>{ if(COLS) layout(); });
+buildField(); bindStart();
+</script>
+</body>
+</html>
